@@ -11,7 +11,13 @@
 3. В папке репозитория: `cp .env.example .env` и впишите ключ в `NOTION_TOKEN`.
 4. `npm start` и откройте http://localhost:3000.
 
-## Как приложение
+## Приложение в Applications
+
+`sh scripts/make-app.sh` собирает `dist/Second Brain.app`; перетащите его в Applications. Нужны Command Line Tools (`xcode-select --install`).
+
+Приложение само запускает сервер из этой папки и гасит его при выходе; если порт уже отвечает (например, включён автозапуск), использует работающий. Ключ остаётся в `.env`, в приложение не копируется. Если перенесли репозиторий или сменили node, соберите заново.
+
+## Без сборки
 
 - Safari: File → Add to Dock. Chrome: меню → Cast, save and share → Install page as app.
 - Чтобы сервер стартовал сам при входе в систему: `sh scripts/autostart.sh`. Отключить: `sh scripts/autostart.sh remove`.
