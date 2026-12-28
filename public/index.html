@@ -176,7 +176,7 @@ details.box .bh>span:first-child::before{content:"▸ ";color:var(--or)}details.
 .wd{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #2c2c2c;font-size:13px}.wd:last-child{border:0}.wd b{width:44px;color:var(--mut);font-weight:600;flex:none}.wd.now b{color:var(--or)}.wd>div{min-width:0}.wd .t{display:block;cursor:pointer}.wd .t:hover{text-decoration:underline}
 #st{position:fixed;inset:auto;margin:0;right:14px;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mut);max-width:min(460px,90vw);z-index:5}
 #st.err{border-color:#c0503a;color:#f0b4a8}
-</style></head><body>
+</style><link rel="stylesheet" href="/obsidian.css"></head><body>
 <div class="wrap"><div class="app"><nav id="nav"></nav><main id="main"></main></div></div>
 <dialog id="dlg"></dialog><div id="st" popover="manual"></div>
 <script src="/shim.js"></script>
@@ -313,7 +313,7 @@ function toMd(node){
     return t==='B'||t==='STRONG'?`**${x}**`:t==='I'||t==='EM'?`*${x}*`:t==='S'||t==='STRIKE'?`~~${x}~~`:t==='A'?`[${x}](${n.getAttribute('href')})`:x;
   }).join('');
 }
-const LINE=/^([\t ]*)(#{1,4} |- \[[ x]\] |- |\d+\. |> )?(.*?)$/;
+const LINE=/^([\t ]*)(#{1,6} |- \[[ x]\] |- |\d+\. |> )?(.*?)$/;
 const TAGGY=t=>/<\/?[a-z_-]+[\s\/>]/i.test(t.replace(ESC,'').replace(MENTION,'').replace(/<\/?(b|i|s|code)>|<br\s*\/?>|<span(?: (?:color|underline)="\w+")+>|<\/span>/g,''));
 const level=(ind,depth=0)=>Math.max(0,ind.split('\t').length-1-depth)+Math.ceil(ind.replace(/\t/g,'').length/3);
 // ячейки таблицы: по строкам [начало, конец, цвет] внутри src, чтобы правка меняла только свою ячейку
@@ -419,7 +419,7 @@ function rawHtml(b,i,ro){
   if(b.raw==='tag')return`<div class="blk-ro" title="Этот блок меняется только в Notion">${esc(plain(b.src))||'Блок Notion'}</div>`;
   return'<div class="blk-note">Блок Notion (меняется в Notion)</div>';
 }
-const kind=pre=>pre.startsWith('#')?'h'+Math.min(3,pre.trim().length):pre.startsWith('- [')?'todo':pre==='- '?'li':/^\d/.test(pre)?'ol':pre==='> '?'quote':'p';
+const kind=pre=>pre.startsWith('#')?'h'+Math.min(6,pre.trim().length):pre.startsWith('- [')?'todo':pre==='- '?'li':/^\d/.test(pre)?'ol':pre==='> '?'quote':'p';
 const COLORS=Object.fromEntries([['gray','Серый','Серый'],['brown','Коричневый','Коричневый'],['orange','Оранжевый','Оранжевый'],['yellow','Жёлтый','Жёлтый'],['green','Зелёный','Зелёный'],['blue','Синий','Синий'],['purple','Фиолетовый','Фиолетовый'],['pink','Розовый','Розовый'],['red','Красный','Красный']].flatMap(([c,n])=>[[c,n+' текст'],[c+'_bg',n+' фон']]));
 const PRE=['','# ','## ','### ','- [ ] ','- ','1. ','> '];
 const MENU=[['Текст','text обычный','⌘0',0],['Заголовок 1','h1 header','⌘1',1],['Заголовок 2','h2 header','⌘2',2],['Заголовок 3','h3 header','⌘3',3],['Чек-лист','todo задача','⌘4',4],['Список','bullet маркированный','⌘5',5],['Нумерованный список','number','⌘6',6],['Цитата','quote','⌘7',7],
@@ -468,7 +468,7 @@ function editor(host,blocks,ro,onchange){
   const suggest=el=>{
     const m=caretParts(el)[0].textContent.match(/(?:^|\s)\/([^\/]{0,20})$/);
     if(!m)return hide();
-    const q=m[1].toLowerCase();items=MENU.filter(x=>(x[0]+' '+x[1]).toLowerCase().includes(q));if(!items.length)return hide();
+    const q=m[1].toLowerCase();items=MENU.filter(x=>(!host.dataset.obs||typeof x[3]==='number'||x[3]==='hr')&&(x[0]+' '+x[1]).toLowerCase().includes(q));if(!items.length)return hide();
     sel=0;target=+el.dataset.i;typed=m[1].length+1;paint();
     if(menu.parentElement!==host.parentElement)host.after(menu);
     if(!open_())menu.showPopover();
@@ -526,7 +526,7 @@ function editor(host,blocks,ro,onchange){
       e.preventDefault();
       if(!b.text&&b.pre){b.pre='';b.dirty=true;view();focus(i);return changed()}
       const[x,y]=caretParts(el);b.text=toMd(x);b.dirty=true;delete b.virtual;
-      const pre=b.pre.startsWith('#')?'':b.pre.startsWith('- [')?'- [ ] ':/^\d/.test(b.pre)?(parseInt(b.pre)+1)+'. ':b.pre;
+      const pre=b.pre.startsWith('> [!')?'> ':b.pre.startsWith('#')?'':b.pre.startsWith('- [')?'- [ ] ':/^\d/.test(b.pre)?(parseInt(b.pre)+1)+'. ':b.pre;
       blocks.splice(i+1,0,line(b.ind,toMd(y),pre,b.callout));view();focus(i+1);changed();
     }else if(e.key==='Backspace'&&getSelection().isCollapsed&&!caretParts(el)[0].textContent){
       if(b.pre){e.preventDefault();b.pre='';b.dirty=true;view();focus(i);return changed()}
@@ -1100,6 +1100,7 @@ function help(){
   modal('Горячие клавиши',[],'<span class="grow"></span><button class="pri">Готово</button>',`<table>${rows.map(([k,t])=>`<tr><td><kbd>${k}</kbd></td><td>${esc(t)}</td></tr>`).join('')}</table><div class="m">Буквы работают в любой раскладке, когда вы не печатаете.</div>`);
 }
 document.addEventListener('keydown',e=>{
+  if(location.hash.startsWith('#obs'))return;
   // ⌘1–9 (или Ctrl) листают вкладки; в тексте эти клавиши остаются заголовками
   if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&/^Digit[1-9]$/.test(e.code)&&!dlg.open&&!e.target.closest?.('[contenteditable="true"]')){
     const b=document.querySelector('#main .tabs')?.querySelectorAll('button')[+e.code[5]-1];if(b){e.preventDefault();b.click()}return;
@@ -1199,4 +1200,5 @@ route();
   route();
   desktop=await window.claude.use('desktop');installState();dockIcon();
 })();
-</script></body></html>
+</script>
+<script src="/obsidian.js"></script></body></html>

@@ -9,7 +9,7 @@ let code = Bundle.main.resourceURL!.appendingPathComponent("app")
 let keyFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Second Brain/.env").path
 
 final class Files: NSObject, WKURLSchemeHandler {
-    let types = ["html": "text/html", "js": "text/javascript", "png": "image/png", "webmanifest": "application/manifest+json"]
+    let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "png": "image/png", "webmanifest": "application/manifest+json"]
 
     func webView(_: WKWebView, start task: WKURLSchemeTask) {
         let url = task.request.url!
