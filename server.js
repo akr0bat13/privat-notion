@@ -47,7 +47,7 @@ function createServer({ password = '', local = true } = {}) {
 if (require.main === module) {
   const hosted = Boolean(process.env.RAILWAY_ENVIRONMENT);
   const host = process.env.HOST || (hosted ? '0.0.0.0' : '127.0.0.1');
-  const port = Number(process.env.PORT) || 3000;
+  const port = Number(process.env.PORT) || 3947;
   const password = process.env.APP_PASSWORD || '';
   const local = host === '127.0.0.1' || host === 'localhost';
   if (!local && !password) {

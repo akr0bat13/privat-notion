@@ -1,5 +1,5 @@
 #!/bin/sh
-# Запускает сервер при входе в macOS, чтобы приложение открывалось без терминала.
+# Запускает сервер для браузера при входе в macOS. Приложению он не нужен.
 # Отключить: sh scripts/autostart.sh remove
 set -e
 dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,4 +21,4 @@ cat > "$plist" <<PLIST
 </dict></plist>
 PLIST
 launchctl load "$plist"
-echo "Готово: http://localhost:3000"
+echo "Готово: http://localhost:$(sed -n 's/^PORT=//p' "$dir/.env" 2>/dev/null | grep . || echo 3947)"
