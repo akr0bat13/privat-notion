@@ -283,6 +283,15 @@ function newNote(){
   d.onkeydown=e=>{e.stopPropagation();if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:list.length-1))%list.length;paint()}if(e.key==='Enter'){e.preventDefault();pick(sel)}};
   d.showModal();paint();
 }
+// в GitHub уходит всё незакоммиченное в хранилище, не только правки из приложения: сначала показываем, сколько
+function confirmSync(){
+  if(!O.changed){document.querySelector('.o-sync')?.click();return}
+  const d=document.createElement('dialog');d.className='o-find o-pick';document.body.append(d);
+  d.innerHTML=`<div class="m">Незакоммиченных файлов в хранилище: ${O.changed}. Они все будут отправлены в GitHub, включая удаления и правки, сделанные вне приложения.</div><div class="acts"><button data-no autofocus>Отмена</button><button class="pri" data-yes>Отправить</button></div>`;
+  d.onclose=()=>d.remove();d.onkeydown=e=>e.stopPropagation();
+  d.onclick=e=>{if(e.target.closest('[data-yes]')){d.close();const b=document.querySelector('.o-sync');if(b){b.dataset.ok='1';b.click()}}else if(e.target===d||e.target.closest('[data-no]'))d.close()};
+  d.showModal();
+}
 async function rename(p,name){
   name=name.replace(/[\\\/\[\]|#^:\n]/g,' ').replace(/^\.+/,'').trim();const q=p.replace(/[^\/]+$/,name+'.md'),old=title(p);if(!name||q===p)return;
   if(V[q]!=null)return toast('Такая заметка уже есть',true);
@@ -310,7 +319,9 @@ addEventListener('click',e=>{
   if(o==='fwd')return history.forward();
   if(o==='toc')return document.querySelector(`#o-ed .blk[data-i="${p}"]`)?.scrollIntoView({behavior:'smooth',block:'start'});
   if(o==='copy'){const t=document.createElement('textarea');t.value=x.closest('.o-code').querySelector('code').innerText.replace(/\n$/,'');document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();if(!ok)return toast('Не удалось скопировать',true);x.innerHTML=S_(P2.done);x.title='Скопировано';setTimeout(()=>{x.innerHTML=S_(P2.copy);x.title='Копировать'},1200);return}
-  if(o==='sync'){if(O.busy)return;O.busy=true;badge();return void(async()=>{
+  if(o==='sync'){if(O.busy)return;
+    if(O.changed&&!x.dataset.ok)return void flush().then(()=>api('obs-status')).then(r=>{O.changed=r.changed;badge();confirmSync()},e=>toast(e.message,true));
+    O.busy=true;badge();return void(async()=>{
     try{await flush();if(unsaved.size)throw new Error('Есть несохранённые заметки');
       const r=O.changed==null?null:await api('obs-sync');await load();toast(r?.sent?`Отправлено в GitHub: ${r.sent}`:'Уже актуально')}
     catch(e){toast(e.message,true)}

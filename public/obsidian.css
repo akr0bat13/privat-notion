@@ -42,3 +42,4 @@ dialog.o-pick{width:min(380px,92vw)}.o-pick .m{padding:4px 8px 8px}.o-pick butto
 .o-back{display:block;color:var(--tx);text-decoration:none;font-size:13px}.o-back:hover{color:var(--or)}
 .o-code>div{align-items:center}.o-code>div button{display:grid;place-items:center;padding:3px;border-radius:6px}.o-code>div button:hover{background:#262626}.o-code>div svg.i{width:14px;height:14px;stroke:var(--mut)}.o-code>div button:hover svg.i{stroke:var(--or)}
 #o-ed .callout::before{content:none}
+.o-pick .acts{display:flex;justify-content:flex-end;gap:8px}.o-pick .acts button{width:auto}
