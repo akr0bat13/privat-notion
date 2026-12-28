@@ -31,15 +31,35 @@ function write(p){clearTimeout(pending.get(p));pending.delete(p);return run(asyn
   api('obs-status').then(r=>{O.changed=r.changed;badge()},()=>{});
 })}
 const flush=()=>{for(const p of new Set([...pending.keys(),...unsaved]))write(p);return chain};
+// пока в открытой заметке печатают, её не подменяем
+let stamp=null,typed=0;
+addEventListener('input',()=>typed=Date.now(),true);
+const typing=()=>!!document.querySelector('dialog[open]')||Date.now()-typed<10000&&!!document.activeElement?.closest?.('#main [contenteditable],#main input,#main textarea');
+// diff: что-то изменилось; main: изменилось то, что сейчас на странице
 async function load(){
-  await flush();const d=await api('obs-load'),seen=new Set();let diff=false;
-  for(const f of d.files){seen.add(f.path);if(unsaved.has(f.path))continue;if(T[f.path]!==f.mtime){diff=true;V[f.path]=f.text;T[f.path]=f.mtime}}
+  await flush();const d=await api('obs-load'),seen=new Set(),had=new Set(Object.keys(V));let diff=false,main=false;
+  const[view,open]=here(),before=view==='note'?V[open]:null;
+  for(const f of d.files){seen.add(f.path);if(unsaved.has(f.path)||T[f.path]===f.mtime)continue;
+    if(f.path===open&&before!=null&&typing()){stamp=null;continue}
+    diff=true;if(f.path===open&&before!==f.text)main=true;V[f.path]=f.text;T[f.path]=f.mtime}
   for(const p in V)if(!seen.has(p)&&!unsaved.has(p)){diff=true;delete V[p];delete T[p]}
+  // открытую заметку переименовали или перенесли: идём за ней, если такой же текст появился ровно в одном новом файле
+  if(before!=null&&!seen.has(open)){main=true;const to=d.files.filter(f=>!had.has(f.path)&&f.text===before);
+    if(before&&to.length===1){const q=to[0].path;if(O.marks.delete(open))O.marks.add(q);history.replaceState(null,'',href('note',q));lastO=location.hash;reveal(q);keep()}}
+  if([...O.dirs].sort().join('\n')!==[...d.dirs].sort().join('\n'))diff=true;
+  if(view==='folder'&&diff)main=true;
   O.dirs=new Set(d.dirs);O.changed=d.changed;index=null;loaded=true;
   COL={};for(const g of d.groups){const t=g.query?.match(/^tag:#?(\S+)$/)?.[1];if(t)COL[t]='#'+g.color.rgb.toString(16).padStart(6,'0')}
-  return diff;
+  return{diff,main};
 }
-const reload=()=>loading??=load().then(diff=>{if(diff&&obs())redraw()}).catch(e=>toast(e.message,true)).finally(()=>loading=null);
+const reload=()=>loading??=load().then(({diff,main})=>{if(!obs())return;if(main)redraw();else if(diff&&document.activeElement?.id!=='o-dir')drawSide();else badge()}).catch(e=>toast(e.message,true)).finally(()=>loading=null);
+// правки из Obsidian: раз в 3 секунды сравниваем только времена изменения файлов
+async function check(){
+  if(!obs()||!loaded||loading||document.hidden||unsaved.size)return;
+  const s=(await api('obs-stamp')).stamp;if(s===stamp)return;
+  stamp=s;await reload();
+}
+setInterval(()=>check().catch(()=>{}),3000);
 const P2={notion:'M5 4h11l3 3v13H5zM9 17V9l6 8V9',obsidian:'M13 2 6 8 4 15l5 7 8-2 3-7-3-8zM13 2l-2 8 6 10M6 8l5 2-2 12',sync:'M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4',
   new:'M12 5H5v14h14v-7M10 14l1-3 8-8 2 2-8 8z',folder:'M3 6h6l2 2h10v11H3zM12 11v5M9.500 13.500h5',sort:'M7 4v15M4 16l3 3 3-3M13 7h8M13 12h6M13 17h4',fold:'M8 4l4 4 4-4M8 20l4-4 4 4',
   graph:'M6 7a2 2 0 1 0 0-.1M18 6a2 2 0 1 0 0-.1M13 18a2 2 0 1 0 0-.1M8 7h8M7 9l5 7M17 8l-3 8',star:'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.200 9.400l6.1-.8z',
@@ -50,7 +70,7 @@ let lastN='#home',lastO=saved.last?href('note',saved.last):href('home');
 const btn=(o,ic,label,on)=>`<button data-o="${o}" class="${on?'on':''}" title="${label}" aria-label="${label}">${S_(P2[ic])}</button>`;
 const switcher=()=>`<div class="env" role="group" aria-label="Среда"><button data-o="space" data-p="n" class="${obs()?'':'on'}" title="Notion (⌥1)" aria-label="Notion">${S_(P2.notion)}</button><button data-o="space" data-p="o" class="${obs()?'on':''}" title="Obsidian (⌥2)" aria-label="Obsidian">${S_(P2.obsidian)}</button></div>`;
 const badge=()=>{const b=document.querySelector('.o-sync');if(b)b.outerHTML=syncBtn()};
-const syncBtn=()=>{const n=O.changed;return`<button data-o="sync" class="o-sync ${O.busy?'spin':''}" title="${n?'Обновить и отправить в GitHub: '+n:'Обновить из GitHub'}" aria-label="Синхронизировать с GitHub">${S_(P2.sync)}${n?`<i>${n}</i>`:''}</button>`};
+const syncBtn=()=>{const n=O.changed;return`<button data-o="sync" class="o-sync ${O.busy?'spin':''}" title="${n?'Обновить и отправить в GitHub: '+n:'Обновить из GitHub'}" aria-label="Синхронизировать с GitHub">${S_(P2.sync)}${n?'<i></i>':''}</button>`};
 const toast=(t,err)=>{status(t,err);clearTimeout(toast.t);toast.t=setTimeout(()=>status(''),err?8000:2200)};
 
 /* проводник */
@@ -103,6 +123,8 @@ function merge(base,real,next){
   while(s<a.length-p&&s<b.length-p&&a[a.length-1-s]===b[b.length-1-s])s++;
   return[...r.slice(0,p),...b.slice(p,b.length-s),...r.slice(r.length-s)].join('\n');
 }
+// чётные куски это текст, нечётные: вставки картинок ![[…]]
+const embedParts=t=>t.split(/(!\\?\[\\?\[[^\]|\n]+?\.(?:png|jpe?g|gif|webp|svg)(?:\\?\|[^\]\n]*?)?\\?\]\\?\])/i);
 /* конец разбора */
 /* блоки кода: подсветка, язык, копирование, правка на месте */
 const KW={javascript:'class|constructor|super|extends|const|let|var|return|function|if|else|for|while|new|this|import|export|from|async|await|try|catch|throw|typeof',bash:'if|then|else|fi|for|do|done|echo|cd|sudo|export|node|npm|git|docker',sql:'SELECT|FROM|WHERE|JOIN|ON|GROUP|ORDER|BY|LIMIT|INSERT|UPDATE|DELETE|CREATE|TABLE|AND|OR|AS',yaml:'true|false|null'};
@@ -135,10 +157,38 @@ function dataview(q){
   return`<table class="o-dv"><tr><th>Заметка</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${rows.map(p=>{const f=front(p)[0];return`<tr><td><a href="${href('note',p)}">${esc(title(p))}</a></td>${cols.map(c=>{const x=f.find(x=>x.k===c);return`<td>${x?items(x).map(inl).join(', '):''}</td>`}).join('')}</tr>`}).join('')}</table>`;
 }
 function picture(x,name){
-  const show=url=>{x.innerHTML=`<img class="o-img" src="${url}" alt="${esc(name)}" title="Клик: увеличить">`};
-  x.contentEditable='false';
+  const show=url=>{x.querySelector('.o-pic').innerHTML=`<img class="o-img" src="${url}" alt="${esc(name)}">`};
   if(IMG.has(name))return show(IMG.get(name));
-  api('obs-image',{name}).then(r=>{IMG.set(name,r.url);show(r.url)},()=>{x.textContent=`Нет вложения: ${name}`});
+  api('obs-image',{name}).then(r=>{IMG.set(name,r.url);show(r.url)},()=>{x.querySelector('.o-pic').textContent=`Нет вложения: ${name}`});
+}
+// картинка в строке: неделимая вставка, которая сохраняется своим исходным текстом (data-src)
+function embeds(el){
+  const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),texts=[];
+  while(walk.nextNode())if(!walk.currentNode.parentElement.closest('code,.o-emb'))texts.push(walk.currentNode);
+  for(const node of texts){
+    const parts=embedParts(node.data);if(parts.length<2)continue;
+    const made=parts.map((part,i)=>{
+      if(!(i%2))return document.createTextNode(part);
+      const x=document.createElement('span');x.className='o-emb';x.contentEditable='false';x.dataset.src=part;
+      // скрытый исходник оставляет картинку «текстом» для редактора: пустой такая строка не считается
+      x.innerHTML=`<span hidden>${esc(part)}</span><span class="o-pic"></span>`;
+      picture(x,part.replace(/^!\\?\[\\?\[|\\?\]\\?\]$/g,'').split(/\\?\|/)[0]);return x});
+    node.replaceWith(...made.filter(n=>n.textContent||n.nodeType===1));
+  }
+}
+const crumbs=parts=>[`<a href="${href('folder')}">Хранилище</a>`,...parts.map((n,i)=>`<a href="${href('folder',parts.slice(0,i+1).join('/'))}">${esc(n)}</a>`)].join(' / ');
+function folderView(a){
+  const main=document.getElementById('main');cancelAnimationFrame(raf);
+  const parts=a?a.split('/'):[],pre=a?a+'/':'',under=Object.keys(V).filter(p=>p.startsWith(pre)),by=(x,y)=>x.localeCompare(y,'ru',{numeric:true});
+  const subs=[...new Set([...under,...[...O.dirs].filter(d=>d.startsWith(pre)).map(d=>d+'/')].map(p=>p.slice(pre.length).split('/')).filter(s=>s.length>1).map(s=>s[0]))].sort(by);
+  const notes=under.filter(p=>!p.slice(pre.length).includes('/')).sort((x,y)=>by(title(x),title(y)));
+  main.innerHTML=`<section class="o-page">
+   <div class="o-top"><button class="o-nav" data-o="back" title="Назад" aria-label="Назад">←</button><button class="o-nav" data-o="fwd" title="Вперёд" aria-label="Вперёд">→</button><span class="m">${crumbs(parts.slice(0,-1))}</span></div>
+   <h1>${S_(P2.folder.split('M12 ')[0])}<span>${esc(parts.at(-1)||'Хранилище')}</span></h1>
+   ${subs.length?`<h4>Темы · ${subs.length}</h4><div class="o-topics">${subs.map(n=>`<a class="card" href="${href('folder',pre+n)}"><b>${esc(n)}</b><small>заметок: ${under.filter(p=>p.startsWith(pre+n+'/')).length}</small></a>`).join('')}</div>`:''}
+   ${notes.length?`<h4>Заметки · ${notes.length}</h4><div class="o-list">${notes.map(p=>`<a href="${href('note',p)}">${S_(P2.note)}<span>${esc(title(p))}</span><small>${tagsOf(p).slice(0,3).map(t=>'#'+esc(t)).join(' ')}</small></a>`).join('')}</div>`:''}
+   ${subs.length||notes.length?'':'<div class="m">В этой папке пусто.</div>'}
+  </section>`;
 }
 function noteView(p){
   const main=document.getElementById('main');cancelAnimationFrame(raf);
@@ -151,7 +201,7 @@ function noteView(p){
   const base=ser(),safe=base.split('\n').length===real.split('\n').length,source=O.src||!safe&&!board;
   const back=Object.keys(V).filter(q=>links(q).includes(p)).sort();
   main.innerHTML=`<section class="o-page">
-   <div class="o-top"><button class="o-nav" data-o="back" title="Назад" aria-label="Назад">←</button><button class="o-nav" data-o="fwd" title="Вперёд" aria-label="Вперёд">→</button><span class="m">${esc(p.replace(/\.md$/,'').replace(/\//g,' / '))}</span><span class="grow"></span>${btn('star','star','В закладки',O.marks.has(p))}${btn('src','code','Показать .md',source)}</div>
+   <div class="o-top"><button class="o-nav" data-o="back" title="Назад" aria-label="Назад">←</button><button class="o-nav" data-o="fwd" title="Вперёд" aria-label="Вперёд">→</button><span class="m">${crumbs(p.split('/').slice(0,-1))} / ${esc(title(p))}</span><span class="grow"></span>${btn('star','star','В закладки',O.marks.has(p))}${btn('src','code','Показать .md',source)}</div>
    <h1>${S_(P2.note)}<span id="o-title" contenteditable="true" spellcheck="false">${esc(title(p))}</span></h1>
    <dl class="o-props">${props.map(propRow).join('')}<dt><button data-o="addprop">+ Свойство</button></dt><dd></dd></dl>
    ${source&&!O.src?'<div class="m">Эта заметка редактируется как .md, чтобы не исказить разметку.</div>':''}
@@ -172,7 +222,7 @@ function noteView(p){
         k.onblur=()=>k.innerHTML=hl(k.innerText.replace(/\n$/,''),c.lang);
         ['keydown','paste','input'].forEach(n=>k.addEventListener(n,e=>e.stopPropagation()));
         k.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();document.execCommand('insertText',false,'\t')}})});
-      host.querySelectorAll('.tx').forEach(x=>{const m=x.textContent.trim().match(/^!\\?\[\\?\[([^\]|]+?\.(?:png|jpe?g|gif|webp|svg))(?:\\?\|[^\]]*?)?\\?\]\\?\]$/i);if(m)picture(x,m[1])});toc()};
+      host.querySelectorAll('.tx,.cell').forEach(embeds);toc()};
     editor(host,blocks,false,()=>{save();rich()});
     rich();
   }
@@ -253,13 +303,14 @@ function drawObs(force){
     return;
   }
   if(v==='home'){const p=V[saved.last]!=null?saved.last:home();if(p){reveal(p);return location.replace(href('note',p))}}
-  drawSide();v==='graph'?graphView():noteView(a);
+  if(v==='folder'){O.folder=a;if(a)reveal(a+'/x')}
+  drawSide();v==='graph'?graphView():v==='folder'?folderView(a):noteView(a);
 }
 const redraw=()=>drawObs(true);
 const notionDraw=draw;
 draw=function(){
   const nav=document.getElementById('nav');
-  if(obs()){if(here()[0]!=='home')lastO=location.hash;return drawObs()}
+  if(obs()){const entering=nav.dataset.space!=='o';if(here()[0]!=='home')lastO=location.hash;drawObs();if(entering&&loaded)reload();return}
   lastN=location.hash||'#home';cancelAnimationFrame(raf);O.last='';
   if(nav.dataset.space==='o'){nav.innerHTML='';delete nav.dataset.space;document.getElementById('main').dataset.view=''}
   notionDraw();
@@ -307,7 +358,6 @@ addEventListener('click',e=>{
   const w=e.target.closest('a[href^="https://wiki/"]');
   if(w){e.preventDefault();e.stopPropagation();const n=decodeURIComponent(w.getAttribute('href').split('/wiki/')[1]);location.hash=href('note',byTitle(n)||(O.folder?O.folder+'/':'')+n.split('#')[0]+'.md');return}
   const out=e.target.closest('#o-ed a[href^="http"]');if(out){e.preventDefault();window.open(out.href,'_blank');return}
-  if(e.target.matches('img.o-img')){const z=document.createElement('div');z.className='o-zoom';z.innerHTML=`<img src="${e.target.src}" alt="">`;z.onclick=()=>z.remove();document.body.append(z);return}
   const x=e.target.closest('[data-o]');if(!x)return;e.stopPropagation();const{o,p}=x.dataset,cur=here()[1];
   if(o==='space')return go(p);
   if(o==='new')return newNote();
@@ -354,6 +404,13 @@ addEventListener('drop',e=>{const c=e.target.closest?.('.o-kan .col');if(card&&c
 // url-into-selection: ссылка поверх выделенного текста
 addEventListener('paste',e=>{const u=e.clipboardData.getData('text/plain').trim(),el=e.target.closest?.('#o-ed .tx');if(el&&/^https:\/\/\S+$/.test(u)&&!getSelection().isCollapsed){e.preventDefault();e.stopPropagation();document.execCommand('createLink',false,u);el.dispatchEvent(new Event('input',{bubbles:true}))}},true);
 addEventListener('hashchange',()=>{if(obs()&&loaded){const[v,a]=here();if(v==='note'&&V[a]!=null){reveal(a);O.newFolder=false;drawSide();keep()}}});
+// колесо над боковой панелью крутит только её списки, страницу не трогает
+document.getElementById('nav').addEventListener('wheel',e=>{
+  if(matchMedia('(max-width:760px)').matches)return; // там панель сверху и является частью страницы
+  for(let x=e.target;x&&x!==e.currentTarget;x=x.parentElement)
+    if(x.scrollHeight>x.clientHeight+1&&/auto|scroll/.test(getComputedStyle(x).overflowY)&&(e.deltaY<0?x.scrollTop>0:x.scrollTop+x.clientHeight<x.scrollHeight-1))return;
+  e.preventDefault();
+},{passive:false});
 addEventListener('blur',()=>flush());addEventListener('pagehide',()=>flush());
 addEventListener('focus',()=>{if(obs()&&loaded)reload()});
 addEventListener('keydown',e=>{

@@ -76,10 +76,16 @@ const tools = {
     if (!rel || !type) throw fail(404, 'not_found', 'нет такого вложения');
     return { url: `data:image/${type};base64,` + (await fs.readFile(inside(rel))).toString('base64') };
   },
+  // отпечаток хранилища без чтения файлов: имена, времена изменения заметок и папки
+  async 'obs-stamp'() {
+    const found = await scan();
+    const notes = await Promise.all(found.notes.map(async p => p + ':' + await mtime(inside(p)).catch(() => 0)));
+    return { stamp: require('node:crypto').createHash('sha1').update([...notes.sort(), ...found.dirs.sort()].join('\n')).digest('hex') };
+  },
   async 'obs-status'() { return { changed: await changed() }; },
   async 'obs-sync'() {
     const n = await changed();
-    if (n) { await git('add', '-A', ...NOTES); await git('commit', '-m', `Second Brain: заметки (${n})`, ...NOTES); }
+    if (n) { await git('add', '-A', ...NOTES); await git('commit', '-m', `Актуализация контента от ${new Date().toLocaleDateString('ru-RU')}`, '-m', `Файлов: ${n}`, ...NOTES); }
     try {
       await git('pull', '--rebase', '--autostash');
     } catch (e) {
