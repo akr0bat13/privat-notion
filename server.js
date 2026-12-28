@@ -2,9 +2,9 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { tools } = require('./notion');
+const tools = { ...require('./notion').tools, ...require('./obsidian').tools };
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const PUBLIC = path.join(__dirname, 'public');
 const same = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
 
@@ -26,7 +26,7 @@ function createServer({ password = '', local = true } = {}) {
       if (pathname.startsWith('/api/')) {
         const name = pathname.slice(5);
         // application/json другой сайт без CORS отправить не сможет
-        if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json') || !Object.hasOwn(tools, name)) return error(404, 'not_found', 'нет такого метода');
+        if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json') || !Object.hasOwn(tools, name) || (!local && name.startsWith('obs-'))) return error(404, 'not_found', 'нет такого метода');
         let body = '';
         for await (const chunk of req) {
           body += chunk;
@@ -47,7 +47,7 @@ function createServer({ password = '', local = true } = {}) {
 if (require.main === module) {
   const hosted = Boolean(process.env.RAILWAY_ENVIRONMENT);
   const host = process.env.HOST || (hosted ? '0.0.0.0' : '127.0.0.1');
-  const port = Number(process.env.PORT) || 3000;
+  const port = Number(process.env.PORT) || 3947;
   const password = process.env.APP_PASSWORD || '';
   const local = host === '127.0.0.1' || host === 'localhost';
   if (!local && !password) {
