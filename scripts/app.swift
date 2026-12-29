@@ -62,14 +62,19 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         input = stdin.fileHandleForWriting
     }
 
+    // only the new chunk is searched for the line end: rescanning the whole buffer
+    // froze the window for seconds on multi-megabyte replies (vault, pictures)
     func receive(_ data: Data) {
-        buffer.append(data)
-        while let end = buffer.firstIndex(of: 10) {
-            let line = buffer.subdata(in: buffer.startIndex..<end)
-            buffer.removeSubrange(buffer.startIndex...end)
+        var rest = data[...]
+        while let end = rest.firstIndex(of: 10) {
+            buffer.append(rest[..<end])
+            let line = buffer
+            buffer = Data()
+            rest = rest[(end + 1)...]
             let id = (try? JSONSerialization.jsonObject(with: line) as? [String: Any])?["id"] as? Int
             if let id, let reply = waiting.removeValue(forKey: id) { reply(String(decoding: line, as: UTF8.self), nil) }
         }
+        buffer.append(rest)
     }
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage,
