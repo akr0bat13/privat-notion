@@ -80,6 +80,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard var request = message.body as? [String: Any] else { return replyHandler(nil, "неверный запрос") }
+        // диктовка: системная, печатает в поле под курсором
+        if request["name"] as? String == "dictate" {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+            return replyHandler("{\"data\":{}}", nil)
+        }
         do {
             if process?.isRunning != true { try start() }
             last += 1
@@ -155,6 +160,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard let target = action.request.url, target.scheme != scheme, target.scheme != "about" else { return decisionHandler(.allow) }
         if ["http", "https", "mailto"].contains(target.scheme) { NSWorkspace.shared.open(target) }
         decisionHandler(.cancel)
+    }
+
+    // without this a file input in the page does nothing
+    func webView(_: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame _: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
     }
 
     // target="_blank": decidePolicyFor has already sent the link to the browser

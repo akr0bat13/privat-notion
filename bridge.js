@@ -1,5 +1,5 @@
 // Приложение общается с этим процессом через stdin/stdout: по строке JSON на запрос, сетевого порта нет.
-const tools = { ...require('./notion').tools, ...require('./obsidian').tools };
+const tools = { ...require('./notion').tools, ...require('./obsidian').tools, ...require('./claude').tools };
 
 require('node:readline').createInterface({ input: process.stdin }).on('line', async line => {
   let id;

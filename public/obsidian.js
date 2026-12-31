@@ -449,4 +449,6 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyG'){e.preventDefault();location.hash=href('graph')}
 },true);
 draw();
+// помощнику (assistant.js): что открыто и как перечитать хранилище после его правок
+window.vault={api,flush,here,obs,async reread(){if(loaded){await loading;await reload()}}};
 })();

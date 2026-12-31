@@ -12,7 +12,7 @@ swiftc -O -target "$(uname -m)-apple-macosx13.0" "$dir/scripts/app.swift" -o "$a
 
 code="$app/Contents/Resources/app"
 mkdir -p "$code"
-cp -R "$dir/notion.js" "$dir/obsidian.js" "$dir/bridge.js" "$dir/public" "$code/"
+cp -R "$dir/notion.js" "$dir/obsidian.js" "$dir/claude.js" "$dir/bridge.js" "$dir/public" "$code/"
 
 # official node: it needs only system libraries, unlike the Homebrew one
 node_version=v26.0.0
