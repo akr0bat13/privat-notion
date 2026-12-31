@@ -62,19 +62,29 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         input = stdin.fileHandleForWriting
     }
 
+    // only the new chunk is searched for the line end: rescanning the whole buffer
+    // froze the window for seconds on multi-megabyte replies (vault, pictures)
     func receive(_ data: Data) {
-        buffer.append(data)
-        while let end = buffer.firstIndex(of: 10) {
-            let line = buffer.subdata(in: buffer.startIndex..<end)
-            buffer.removeSubrange(buffer.startIndex...end)
+        var rest = data[...]
+        while let end = rest.firstIndex(of: 10) {
+            buffer.append(rest[..<end])
+            let line = buffer
+            buffer = Data()
+            rest = rest[(end + 1)...]
             let id = (try? JSONSerialization.jsonObject(with: line) as? [String: Any])?["id"] as? Int
             if let id, let reply = waiting.removeValue(forKey: id) { reply(String(decoding: line, as: UTF8.self), nil) }
         }
+        buffer.append(rest)
     }
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard var request = message.body as? [String: Any] else { return replyHandler(nil, "неверный запрос") }
+        // диктовка: системная, печатает в поле под курсором
+        if request["name"] as? String == "dictate" {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+            return replyHandler("{\"data\":{}}", nil)
+        }
         do {
             if process?.isRunning != true { try start() }
             last += 1
@@ -150,6 +160,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         guard let target = action.request.url, target.scheme != scheme, target.scheme != "about" else { return decisionHandler(.allow) }
         if ["http", "https", "mailto"].contains(target.scheme) { NSWorkspace.shared.open(target) }
         decisionHandler(.cancel)
+    }
+
+    // without this a file input in the page does nothing
+    func webView(_: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame _: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
     }
 
     // target="_blank": decidePolicyFor has already sent the link to the browser

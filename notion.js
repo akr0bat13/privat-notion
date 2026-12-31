@@ -8,6 +8,8 @@ const literal = name => Function('return ' + html.match(new RegExp(`^const ${nam
 const SRC = literal('SRC');
 const VIEW = literal('VIEW');
 
+// шаблоны страниц тоже из интерфейса: созданное помощником выглядит как обычное
+const template = key => html.match(new RegExp(`^\\s*${key}:\\['[^']*','([0-9a-f-]{36})'\\]`, 'm'))?.[1];
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const hex = v => {
   const id = String(v || '').replace(/[?#].*/, '').replace(/-/g, '').slice(-32);
@@ -150,4 +152,18 @@ const tools = {
   },
 };
 
-module.exports = { tools, flatten, properties };
+// файл прикрепляется в два шага: загрузка в Notion, затем блок на странице
+async function upload(page, { name, type, data }) {
+  const { id } = await api('POST', '/file_uploads', { filename: name, content_type: type });
+  const form = new FormData();
+  form.append('file', new Blob([data], { type }), name);
+  const r = await fetch(`https://api.notion.com/v1/file_uploads/${id}/send`, {
+    method: 'POST', body: form,
+    headers: { authorization: 'Bearer ' + process.env.NOTION_TOKEN, 'notion-version': '2026-03-11' },
+  });
+  if (!r.ok) throw fail(r.status, 'upload', (await r.json().catch(() => ({}))).message || 'HTTP ' + r.status);
+  const kind = type.startsWith('image/') ? 'image' : type === 'application/pdf' ? 'pdf' : 'file';
+  await api('PATCH', `/blocks/${hex(page)}/children`, { children: [{ type: kind, [kind]: { type: 'file_upload', file_upload: { id } } }] });
+}
+
+module.exports = { tools, flatten, properties, upload, SRC, template };

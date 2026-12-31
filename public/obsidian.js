@@ -1,7 +1,7 @@
 // Пространство Obsidian: заметки читаются и пишутся прямо в файлы хранилища (см. ../obsidian.js).
 (()=>{
 const V=Object.create(null),T=Object.create(null),IMG=new Map(),pending=new Map(),unsaved=new Set();
-let COL={},index,chain=Promise.resolve(),loaded=false,loading=null;
+let COL={},index,chain=Promise.resolve(),loaded=false,loading=null,swapDone=Promise.resolve();
 const saved=(()=>{try{return JSON.parse(localStorage.getItem('sb.obs'))||{}}catch{return{}}})();
 const O={changed:0,q:'',open:{},dirs:new Set(),off:new Set(),orphans:true,last:'',marks:new Set(saved.marks),az:true,src:false,folder:'',newFolder:false,view:'all',sel:0,zoom:1,px:0,py:0};
 const api=async(name,input={})=>(await(await window.claude.use('mcp')).callTool('',name,input)).payload;
@@ -68,7 +68,7 @@ const P2={notion:'M5 4h11l3 3v13H5zM9 17V9l6 8V9',obsidian:'M13 2 6 8 4 15l5 7 8
 const S_=d=>`<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 let lastN='#home',lastO=saved.last?href('note',saved.last):href('home');
 const btn=(o,ic,label,on)=>`<button data-o="${o}" class="${on?'on':''}" title="${label}" aria-label="${label}">${S_(P2[ic])}</button>`;
-const switcher=()=>`<div class="env" role="group" aria-label="Среда"><button data-o="space" data-p="n" class="${obs()?'':'on'}" title="Notion (⌥1)" aria-label="Notion">${S_(P2.notion)}</button><button data-o="space" data-p="o" class="${obs()?'on':''}" title="Obsidian (⌥2)" aria-label="Obsidian">${S_(P2.obsidian)}</button></div>`;
+const switcher=()=>`<div class="env ${obs()?'o':''}" role="group" aria-label="Среда"><i aria-hidden="true"></i><button data-o="space" data-p="n" class="${obs()?'':'on'}" title="Notion (⌥1)" aria-label="Notion">${S_(P2.notion)}</button><button data-o="space" data-p="o" class="${obs()?'on':''}" title="Obsidian (⌥2)" aria-label="Obsidian">${S_(P2.obsidian)}</button></div>`;
 const badge=()=>{const b=document.querySelector('.o-sync');if(b)b.outerHTML=syncBtn()};
 const syncBtn=()=>{const n=O.changed;return`<button data-o="sync" class="o-sync ${O.busy?'spin':''}" title="${n?'Обновить и отправить в GitHub: '+n:'Обновить из GitHub'}" aria-label="Синхронизировать с GitHub">${S_(P2.sync)}${n?'<i></i>':''}</button>`};
 const toast=(t,err)=>{status(t,err);clearTimeout(toast.t);toast.t=setTimeout(()=>status(''),err?8000:2200)};
@@ -83,7 +83,9 @@ function tree(cur){
     +n.f.sort((a,b)=>by(title(a),title(b))).map(p=>`<a title="${esc(title(p))}" class="${p===cur?'on':''}" href="${href('note',p)}">${esc(title(p))}</a>`).join('');
   return(O.newFolder?`<input id="o-dir" placeholder="Название папки в «${esc(O.folder.split('/').pop())}»">`:'')+walk(root,'',0);
 }
+let swapping=false;
 function drawSide(){
+  if(swapping)return; // до снимка перехода панель не трогаем, её нарисует paint
   const nav=document.getElementById('nav'),[v,a]=here(),scroll=nav.querySelector('.o-tree')?.scrollTop;
   nav.dataset.space='o';
   nav.innerHTML=`<div class="top"><a href="${href('note',home())}" class="homeic" title="Главная заметка" aria-label="Главная заметка">${I('home')}</a>${switcher()}${syncBtn()}</div>
@@ -159,8 +161,14 @@ function dataview(q){
 function picture(x,name){
   const show=url=>{x.querySelector('.o-pic').innerHTML=`<img class="o-img" src="${url}" alt="${esc(name)}">`};
   if(IMG.has(name))return show(IMG.get(name));
-  api('obs-image',{name}).then(r=>{IMG.set(name,r.url);show(r.url)},()=>{x.querySelector('.o-pic').textContent=`Нет вложения: ${name}`});
+  fetchImage(name).then(show,()=>{x.querySelector('.o-pic').textContent=`Нет вложения: ${name}`});
 }
+// blob-ссылка вместо data:-строки на мегабайты: страница с картинками рисуется без заминки
+const fetchImage=async name=>{const url=URL.createObjectURL(await(await fetch((await api('obs-image',{name})).url)).blob());IMG.set(name,url);return url};
+// хранилище и картинки последней заметки читаются заранее, чтобы первое переключение не ждало диска
+const fetchVault=()=>loading??=load().finally(()=>loading=null);
+setTimeout(()=>{if(obs()||loaded)return;fetchVault().then(()=>embedParts(V[saved.last]||'').forEach((part,i)=>{
+  if(i%2){const name=part.replace(/^!\\?\[\\?\[|\\?\]\\?\]$/g,'').split(/\\?\|/)[0];if(!IMG.has(name))fetchImage(name).catch(()=>{})}})).catch(()=>{})},500);
 // картинка в строке: неделимая вставка, которая сохраняется своим исходным текстом (data-src)
 function embeds(el){
   const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),texts=[];
@@ -299,7 +307,8 @@ function drawObs(force){
   O.last=key;const[v,a]=here(),main=document.getElementById('main');
   if(!loaded){
     drawSide();main.innerHTML='<div class="m">Загружаю хранилище…</div>';
-    loading??=load().then(()=>{loading=null;if(here()[0]==='note')reveal(here()[1]);if(obs())drawObs(true)},e=>{loading=null;O.last='';main.innerHTML=`<div class="note">${esc(e.message)}</div>`});
+    // готовую страницу рисуем после перехода: иначе она обрывает анимацию на середине
+    fetchVault().then(()=>swapDone).then(()=>{if(here()[0]==='note')reveal(here()[1]);if(obs())drawObs(true)},e=>{O.last='';main.innerHTML=`<div class="note">${esc(e.message)}</div>`});
     return;
   }
   if(v==='home'){const p=V[saved.last]!=null?saved.last:home();if(p){reveal(p);return location.replace(href('note',p))}}
@@ -308,13 +317,28 @@ function drawObs(force){
 }
 const redraw=()=>drawObs(true);
 const notionDraw=draw;
-draw=function(){
+function paint(){
   const nav=document.getElementById('nav');
-  if(obs()){const entering=nav.dataset.space!=='o';if(here()[0]!=='home')lastO=location.hash;drawObs();if(entering&&loaded)reload();return}
+  if(obs()){const entering=nav.dataset.space!=='o';if(here()[0]!=='home')lastO=location.hash;drawObs();if(entering&&loaded)swapDone.then(()=>{if(obs())reload()});return}
   lastN=location.hash||'#home';cancelAnimationFrame(raf);O.last='';
   if(nav.dataset.space==='o'){nav.innerHTML='';delete nav.dataset.space;document.getElementById('main').dataset.view=''}
   notionDraw();
   if(!nav.querySelector('.env'))nav.querySelector('.top a').insertAdjacentHTML('afterend',switcher());
+};
+// смена пространства: рамка боковой панели стоит на месте, содержимое меняется с короткой анимацией
+let swapId=0;
+draw=function(){
+  const nav=document.getElementById('nav'),to=obs(),root=document.documentElement;
+  if(swapping)return;
+  if(!nav.firstChild||(nav.dataset.space==='o')===to||matchMedia('(prefers-reduced-motion: reduce)').matches)return paint();
+  const dir=to?1:-1,parts=()=>[...nav.children].filter(e=>!e.matches('.top,.pill'));
+  if(!document.startViewTransition){paint();[document.getElementById('main'),...parts()].forEach(e=>e.animate([{opacity:0,transform:`translateX(${dir*14}px)`},{opacity:1,transform:'none'}],220));return}
+  const name=n=>parts().forEach((e,i)=>{e.style.viewTransitionName=n?n+i:'';e.style.viewTransitionClass=n?'side':''}),id=++swapId;
+  swapping=true;root.style.setProperty('--dir',dir);root.style.setProperty('--seen',scrollY+innerHeight+'px');root.classList.add('swap');name('old');
+  const t=document.startViewTransition(()=>{swapping=false;paint();name('new')});
+  t.ready.catch(()=>{});
+  swapDone=t.finished.catch(()=>{});
+  t.finished.finally(()=>{if(id===swapId){root.classList.remove('swap');name('')}});
 };
 const go=k=>{if((k==='o')!==obs())location.hash=k==='o'?lastO:lastN};
 function reveal(p){const a=p.split('/');a.pop();a.reduce((k,s)=>{const n=k?k+'/'+s:s;O.open[n]=true;return n},'');O.folder=a.join('/')}
@@ -425,4 +449,6 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyG'){e.preventDefault();location.hash=href('graph')}
 },true);
 draw();
+// помощнику (assistant.js): что открыто и как перечитать хранилище после его правок
+window.vault={api,flush,here,obs,async reread(){if(loaded){await loading;await reload()}}};
 })();

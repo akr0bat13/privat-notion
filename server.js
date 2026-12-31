@@ -2,7 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const tools = { ...require('./notion').tools, ...require('./obsidian').tools };
+const tools = { ...require('./notion').tools, ...require('./obsidian').tools, ...require('./claude').tools };
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const PUBLIC = path.join(__dirname, 'public');
@@ -26,11 +26,11 @@ function createServer({ password = '', local = true } = {}) {
       if (pathname.startsWith('/api/')) {
         const name = pathname.slice(5);
         // application/json другой сайт без CORS отправить не сможет
-        if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json') || !Object.hasOwn(tools, name) || (!local && name.startsWith('obs-'))) return error(404, 'not_found', 'нет такого метода');
+        if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json') || !Object.hasOwn(tools, name) || (!local && /^(obs|claude)-/.test(name))) return error(404, 'not_found', 'нет такого метода');
         let body = '';
         for await (const chunk of req) {
           body += chunk;
-          if (body.length > 1e6) return error(413, 'too_large', 'слишком большой запрос');
+          if (body.length > (name.startsWith('claude-') ? 15e6 : 1e6)) return error(413, 'too_large', 'слишком большой запрос');
         }
         return send(200, JSON.stringify(await tools[name](JSON.parse(body))));
       }

@@ -96,4 +96,4 @@ const tools = {
     return { sent: n, changed: await changed() };
   },
 };
-module.exports = { tools };
+module.exports = { tools, root, inside, note, scan };
